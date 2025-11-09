@@ -219,3 +219,35 @@ class EstudioImagenologico:
         return self.procesador.aplicar_segmentacion_binaria(img_uint8, umbral)
     def ejecutar_morfologia(self, img_binaria, operacion, kernel_size):
         return self.procesador.aplicar_transformacion_morfologica(img_binaria, operacion, kernel_size)
+    
+class GestorAplicacion:
+    def __init__(self):
+        self.almacen_estudios = {}
+        self.estudio_activo= None
+        self.ultima_imagen_segmentada = None 
+    def agregar_estudio(self, estudio: EstudioImagenologico):
+        clave = estudio.description 
+        self.almacen_estudios[clave] = estudio
+        self.estudio_activo = estudio
+        print(f"\nEstudio '{clave}' almacenado y establecido como activo.")
+    def listar_estudios(self):
+        print("\nEstudios almacenados")
+        if not self.almacen_estudios:
+            print("No hay estudios cargados.")
+            return
+        for i, (clave, estudio) in enumerate(self.almacen_estudios.items()):
+            activo = " (ACTIVO)" if estudio is self.estudio_activo else ""
+            print(f"[{i+1}] - {clave} ({estudio.modality}) {activo}")        
+    def seleccionar_estudio(self, clave_o_indice: str):
+        claves = list(self.almacen_estudios.keys())
+        try:
+            indice = int(clave_o_indice) - 1
+            clave = claves[indice]
+        except:
+            clave = clave_o_indice
+
+        if clave in self.almacen_estudios:
+            self.estudio_activo = self.almacen_estudios[clave]
+            print(f"Estudio '{clave}' seleccionado activo.")
+        else:
+            print(f"El estudio con clave '{clave}' no está en el almacén.")
