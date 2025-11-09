@@ -251,3 +251,94 @@ class GestorAplicacion:
             print(f"Estudio '{clave}' seleccionado activo.")
         else:
             print(f"El estudio con clave '{clave}' no está en el almacén.")
+    def ejecutar_menu(self):
+        while True:
+            print("Menú DICOM y OpenCV")
+            print("Estudio activo: " + (self.estudio_activo.description if self.estudio_activo else "N/A"))
+            print("1. Cargar nuevo DICOM")
+            print("2. Seleccionar estudio almacenado")
+            print("3. Visualizar cortes 3D")
+            print("4. Aplicar ZOOM/Recorte y dibujo de recuadro")
+            print("5. Segmentación binaria")
+            print("6. Transformación morfológica")
+            print("7. Exportar estudio activo a NIFTI")
+            print("8. Mostrar metadatos del estudio")
+            print("9. Extraer información en Dataframes y guardarlo")
+            print("10. Salir")
+            opcion = input("Ingrese opción: ")
+            if opcion == '1':
+                ruta = input("Ingrese la ruta completa de la carpeta DICOM (datos/datos/...): ")
+                gestor = GestorDICOM(ruta)
+                if gestor.cargar_archivos() > 0:
+                    gestor.extraer_metadatos_estudio()
+                    gestor.reconstruir_3d()
+                    estudio = EstudioImagenologico(gestor.matriz_3d, gestor.metadatos_estudio)
+                    self.agregar_estudio(estudio)
+            elif opcion == '2':
+                self.listar_estudios()
+                if self.almacen_estudios:
+                    clave_o_indice = input("Ingrese número o nombre del estudio a seleccionar: ")
+                    self.seleccionar_estudio(clave_o_indice)
+            elif opcion == '3':
+                if self.estudio_activo:
+                    self.estudio_activo.mostrar_cortes_3d()
+                else: print("Cargue o seleccione un estudio.")
+            elif opcion == '4':
+                if self.estudio_activo:
+                    try:
+                        f = float(input("Ingrese factor de zoom (2.0 para el doble): "))
+                        x1 = int(input("X inicial del rectángulo: "))
+                        y1 = int(input("Y inicial del rectángulo: "))
+                        x2 = int(input("X final del rectángulo: "))
+                        y2 = int(input("Y final del rectángulo: "))
+                        self.estudio_activo.ejecutar_zoom_y_dibujo(f, x1, y1, x2, y2)
+                    except ValueError: print("Use números.")
+                else: print("Cargue o seleccione un estudio.")
+            elif opcion == '5':
+                if self.estudio_activo:
+                    try:
+                        umbral = int(input("Ingrese umbral de segmentación (0-255): "))
+                        self.ultima_imagen_segmentada = self.estudio_activo.ejecutar_segmentacion(umbral)
+                        print("Resultado guardado para transformación morfológica.")
+                    except ValueError: print("Use un número entero.")
+                else: print("Cargue o seleccione un estudio.")
+            elif opcion == '6': 
+                if self.ultima_imagen_segmentada is not None:
+                    try:
+                        op = input("Ingrese la operación (EROSION o DILATACION): ").upper()
+                        k = int(input("Ingrese tamaño del kernel (3, 5, 7): "))
+                        self.estudio_activo.ejecutar_morfologia(self.ultima_imagen_segmentada, op, k)
+                    except ValueError: print("Use números enteros.")
+                else: print("Primero ejecute la segmentación")
+            elif opcion == '7':
+                if self.estudio_activo:
+                    nombre = input("Ingrese nombre base para el archivo NIFTI (no extensión): ")
+                    temp_gestor = GestorDICOM("") 
+                    temp_gestor.matriz_3d = self.estudio_activo.matriz_3d 
+                    temp_gestor.exportar_a_nifti(nombre)
+                else: print("Cargue o seleccione un estudio.")
+            elif opcion == '8':
+                if self.estudio_activo:
+                    print("\nMetadatos estudio activo")
+                    print(f"Descripción: {self.estudio_activo.description}")
+                    print(f"Modalidad: {self.estudio_activo.modality}")
+                    print(f"Fecha: {self.estudio_activo.study_date} | Hora: {self.estudio_activo.study_time}")
+                    print(f"Duración del Estudio: {self.estudio_activo.tiempo_duracion}")
+                    print(f"Forma de la Matriz 3D: {self.estudio_activo.forma}")
+                else: print("Cargue o seleccione un estudio.")
+            elif opcion == '9':
+                ruta = input("Ingrese la ruta completa de la carpeta DICOM (datos/datos/...): ")
+                gestor = GestorDICOM(ruta)
+                if gestor.cargar_archivos() > 0:
+                    gestor.extraer_metadatos_estudio()
+                    gestor.reconstruir_3d()
+                    nombre_csv = input("Nombre para el CSV de metadatos (ej: estudio1.csv): ")
+                    gestor.exportar_info_a_csv(nombre_csv)
+                    estudio = EstudioImagenologico(gestor.matriz_3d, gestor.metadatos_estudio)
+                    self.agregar_estudio(estudio)
+            elif opcion == '10':
+                print("Ha salido del programa")
+                break
+            else:
+                print("No válido")
+            time.sleep(1)
