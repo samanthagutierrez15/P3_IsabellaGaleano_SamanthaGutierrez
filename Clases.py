@@ -150,3 +150,72 @@ class ProcesadorImagen:
         cv2.imwrite(nombre_archivo, imagen_morfologica)
         print(f"Imagen morfológica guardada como '{nombre_archivo}'.")
         return imagen_morfologica
+    
+class EstudioImagenologico:
+    def __init__(self, matriz_3d: np.ndarray, metadatos_estudio: dict):
+        self.matriz_3d = matriz_3d
+        self.forma = self.matriz_3d.shape  # (Z, Y, X)
+        self.study_date = metadatos_estudio.get('Study Date', 'N/A')
+        self.study_time = metadatos_estudio.get('Study Time', 'N/A')
+        self.modality = metadatos_estudio.get('Study Modalilty', 'N/A')
+        self.description = metadatos_estudio.get('Study Description', 'N/A')
+        self.series_time = metadatos_estudio.get('Series Time', 'N/A')
+        self.pixel_spacing = metadatos_estudio.get('Pixel Spacing', [1.0, 1.0])
+        self.slice_thickness = metadatos_estudio.get('Slice Thickness', 1.0)
+        self.tiempo_duracion = self._calcular_duracion()
+        self.indice_corte_actual = self.forma[0] // 2
+        self.imagen_asociada = self.matriz_3d[self.indice_corte_actual, :, :]
+        self.procesador = ProcesadorImagen()
+    def _parse_dicom_time(self, time_str: str, date_str: str):
+        if time_str == 'N/A' or date_str == 'N/A':
+            return None
+        time_str_simple = time_str.split('.')[0].ljust(6, '0') 
+        datetime_str = f"{date_str}{time_str_simple}"
+        try:
+            return datetime.strptime(datetime_str, '%Y%m%d%H%M%S')
+        except ValueError:
+            return None
+    def _calcular_duracion(self) -> str:
+        study_dt = self._parse_dicom_time(self.study_time, self.study_date)
+        series_dt = self._parse_dicom_time(self.series_time, self.study_date)
+        if study_dt and series_dt:
+            delta: timedelta = abs(series_dt - study_dt)
+            return str(delta) 
+        else:
+            return "Cálculo no disponible (Metadatos incompletos)"
+    def _normalizar_y_convertir_a_uint8(self, image_2d: np.ndarray) -> np.ndarray:
+        img_min = image_2d.min()
+        img_max = image_2d.max()
+        if img_max == img_min:
+            normalized_img = np.zeros_like(image_2d, dtype=np.float32)
+        else:
+            normalized_img = (image_2d - img_min) / (img_max - img_min)
+        
+        final_img_uint8 = (normalized_img * 255).astype(np.uint8)
+        return final_img_uint8
+    def mostrar_cortes_3d(self):
+        import matplotlib.pyplot as plt
+        Z, Y, X = self.forma
+        corte_transversal = self.matriz_3d[Z // 2, :, :]
+        corte_coronal = self.matriz_3d[:, Y // 2, :]
+        corte_sagital = self.matriz_3d[:, :, X // 2]
+        transversal_cv = self._normalizar_y_convertir_a_uint8(corte_transversal)
+        coronal_cv = self._normalizar_y_convertir_a_uint8(corte_coronal)
+        sagital_cv = self._normalizar_y_convertir_a_uint8(corte_sagital)
+        fig, axes = plt.subplots(1, 3, figsize=(15, 5))
+        fig.suptitle(f"Estudio: {self.description} | Duración: {self.tiempo_duracion}")
+        axes[0].imshow(transversal_cv, cmap='gray')
+        axes[0].set_title('Transversal (Axial)')
+        axes[1].imshow(coronal_cv, cmap='gray')
+        axes[1].set_title('Coronal')
+        axes[2].imshow(sagital_cv, cmap='gray')
+        axes[2].set_title('Sagital')
+        plt.show()
+    def ejecutar_zoom_y_dibujo(self, factor_zoom, x_min, y_min, x_max, y_max):
+        img_uint8 = self._normalizar_y_convertir_a_uint8(self.imagen_asociada)
+        return self.procesador.aplicar_zoom_y_dibujo(img_uint8, factor_zoom, x_min, y_min, x_max, y_max)
+    def ejecutar_segmentacion(self, umbral):
+        img_uint8 = self._normalizar_y_convertir_a_uint8(self.imagen_asociada)
+        return self.procesador.aplicar_segmentacion_binaria(img_uint8, umbral)
+    def ejecutar_morfologia(self, img_binaria, operacion, kernel_size):
+        return self.procesador.aplicar_transformacion_morfologica(img_binaria, operacion, kernel_size)
