@@ -91,3 +91,62 @@ class GestorDICOM:
         df = pd.DataFrame(filas)
         df.to_csv(nombre_csv, index=False, encoding="utf-8")
         print(f"Información DICOM exportada a CSV: {nombre_csv}")
+
+class ProcesadorImagen:
+    def aplicar_zoom_y_dibujo(self, img_2d_uint8: np.ndarray, factor_zoom: float, x_min: int, y_min: int, x_max: int, y_max: int):
+        if img_2d_uint8 is None: return None
+        img_original = img_2d_uint8.copy() 
+        img_con_dibujo = img_original.copy()
+        cv2.rectangle(img_con_dibujo, (x_min, y_min), (x_max, y_max), 255, 2)
+        img_recortada = img_original[y_min:y_max, x_min:x_max]
+        if img_recortada.size == 0:
+            print("Coordenadas de recorte no válidas o fuera de rango.")
+            return None
+        h_orig_recorte, w_orig_recorte = img_recortada.shape
+        w_new = int(w_orig_recorte * factor_zoom)
+        h_new = int(h_orig_recorte * factor_zoom)
+        img_zoom_recorte = cv2.resize(img_recortada, (w_new, h_new), interpolation=cv2.INTER_LINEAR)
+        cv2.imshow("Original con cuadro de recorte", img_con_dibujo) 
+        nombre_ventana_zoom = f"ZOOM x{factor_zoom} del recorte"
+        cv2.imshow(nombre_ventana_zoom, img_zoom_recorte)
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
+        nombre_archivo = f"output_zoom_{factor_zoom}x.png"
+        cv2.imwrite(nombre_archivo, img_zoom_recorte)
+        print(f"Imagen con zoom/recorte guardada como '{nombre_archivo}'.")
+        return img_zoom_recorte
+    def aplicar_segmentacion_binaria(self, img_2d_uint8: np.ndarray, umbral: int):
+        if img_2d_uint8 is None: return None
+        (T, imagen_segmentada) = cv2.threshold(img_2d_uint8, umbral, 255, cv2.THRESH_BINARY)
+        nombre_ventana = f"Segmentación Binaria con Umbral {umbral}"
+        cv2.imshow(nombre_ventana, imagen_segmentada)
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
+        nombre_archivo = f"output_segmentacion_{umbral}.png"
+        cv2.imwrite(nombre_archivo, imagen_segmentada)
+        print(f"Imagen segmentada guardada como '{nombre_archivo}'.")
+        return imagen_segmentada
+    def aplicar_transformacion_morfologica(self, img_binaria: np.ndarray, operacion: str, kernel_size: int):
+        if img_binaria is None or img_binaria.dtype != np.uint8 or len(img_binaria.shape) != 2: 
+            print("La imagen de entrada debe ser binaria (uint8) y 2D.")
+            return None
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kernel_size, kernel_size))
+        operacion = operacion.upper()
+        nombre_op = ""
+        if operacion == "EROSION":
+            imagen_morfologica = cv2.erode(img_binaria, kernel, iterations=1)
+            nombre_op = "Erosión"
+        elif operacion == "DILATACION":
+            imagen_morfologica = cv2.dilate(img_binaria, kernel, iterations=1)
+            nombre_op = "Dilatación"
+        else:
+            print(f"Operación '{operacion}' no reconocida.")
+            return None
+        nombre_ventana = f"Resultado - {nombre_op} (Kernel: {kernel_size})"
+        cv2.imshow(nombre_ventana, imagen_morfologica)
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
+        nombre_archivo = f"output_morfologia_{nombre_op.lower()}_k{kernel_size}.png"
+        cv2.imwrite(nombre_archivo, imagen_morfologica)
+        print(f"Imagen morfológica guardada como '{nombre_archivo}'.")
+        return imagen_morfologica
